@@ -1,0 +1,149 @@
+---
+title: Caching docker builds
+format: html
+description: I've had to cache my docker builds in Github actions for different reasons.
+date-format: iso
+date: 2026-11-04
+draft: true
+---
+
+For my work, I've had a couple of reasons for caching docker builds in my Github actions, without which, releasing container images would be impractical.
+
+## Github actions
+
+Built with YAML
+Lets you use variables within the YAML with `${{ variable_name }}` blocks.
+
+## Building container images
+
+## Examples
+
+### Example 1: R builds
+
+For a work project, I had to revisit R.
+It has been interesting going back to R, which I learned to code in, and I might write more about what that has been like in the future.
+What matters here is that I had to write R code that runs inside a container.
+On my work Macbook, this was nice and snappy, letting me do a complete rebuild in a couple of minutes.
+Having a container on my machine isn't much good though; what I needed was a container in a repository so that it could be pulled in to run remotely.
+To get there, I added a workflow file to the project's `.github/workflows` folder and made a pull request.
+This used my work's standard workflow.
+
+```{yml}
+name: Release
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  packages: write
+  id-token: write
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  publish-container:
+    uses: health-informatics-uon/workflows/.github/workflows/publish-container.yml@1.4.9
+    with:
+      image-name: omop-R-tools
+      image-description: "Container image for OMOP R tools"
+      registry: ghcr.io
+      context: .
+      dockerfile: ./Dockerfile
+      platforms: linux/amd64,linux/arm64
+    secrets: inherit
+```
+
+When the pull request was merged, the build took 1 hour, 41 minutes.
+
+This felt very silly, after all, on my machine it only took a couple of minutes.
+As it turns out, for macOS and Windows, the data science tools company Posit publishes pre-built binaries for many packages.
+They do not do this for linux, which is what builds the container in my Github action, so this downloads the source for each of these packages and then, for many of them, has to compile the code.
+This is evidently much slower.
+
+When docker builds images, it does so in layers.
+If you rebuild an image, you can tell docker what the old one looks like, and it will compare your new and old versions, and can re-use the layers that haven't changed.
+This means that you can give a docker build action a cache to read and write, and it will try to use the layers it can.
+This means if you have an early layer that doesn't change very much, like buiiding all of your dependencies from source, and a later layer that does change a lot, like the scripts you write in the container, you can skip the expensive parts of the build steps.
+
+```{yml}
+name: Release
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  packages: write
+  id-token: write
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  publish-container:
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    env:
+      registry: ghcr.io
+      repo_owner: health-informatics-uon
+      image-name: omop-r-tools
+      image-description: "Container image for OMOP R tools"
+      context: .
+      dockerfile: ./Dockerfile
+      platforms: linux/amd64,linux/arm64
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 0
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@06116385d9baf250c9f4dcb4858b16962ea869c3 # v4.1.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
+
+      - name: Docker Login
+        uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
+        with:
+          registry: ${{ env.registry }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker images
+        uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf # v7.2.0
+        with:
+          context: ${{ env.context }}
+          file: ${{ env.dockerfile }}
+          push: true
+          platforms: ${{ env.platforms }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          # These are the important lines
+          # This one tells it to look at the Github actions (gha) cache) for previous versions to read from
+          cache-from: type=gha
+          # This one tells it to write back to that cache so it can read it next time.
+          cache-to: type=gha,mode=max
+```
+
+The first time this action ran, it took 1 hour 40 minutes again.
+The second time, after updating some of the scripts in the application, took 55 seconds.
+This really helps with iterating on our scripts, as some of them need to be tested by running the container remotely.
+It became even more useful when one of our dependencies pulled in the R duckdb library as a dependency, which takes 33 minutes on amd64 builds, and **4 hours***(!!!)* on arm64 builds.
+
+## Interlude: making caching standard
+The first workflow I showed used my workplace's standard workflow for docker builds, `health-informatics-uon/workflows/.github/workflows/publish-container.yml`.
+Keeping as many of these centralised as we can makes things better maintained, and lets everyone benefit from one person's tinkering.
+[The workflow in our repository](https://github.com/Health-Informatics-UoN/workflows/blob/main/.github/workflows/publish-container.yml) uses the same `build-push-action` as my custom one, and I added the lines
+
+```{yml}
+          cache-from: ${{ env.cache-from }}
+          cache-to: ${{ env.cache-to }}
+```
+
+to the bottom.
+
