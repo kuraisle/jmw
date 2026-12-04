@@ -39,10 +39,10 @@ linkage = (DOB, zip, useDob, useZip) => {
 
 It then shows how easily a couple of the people in the dataset can be identified from one or both of their date of birth or ZIP code.
 I thought it would be fun to show more of this by letting you play with different (synthetic) people's information.
-I've only included 50 options here; adding the full list of names isn't necessary, but you can look at a few examples.
+This might take a while to load, you can try to "re-identify" anyone in the dataset.
 
 ```{ojs}
-viewof piiSelector = Inputs.select(adult_pii.slice(49), {format: (p) => p.Name})
+viewof piiSelector = Inputs.select(adult_pii, {format: (p) => p.Name})
 ```
 
 ```{ojs}
