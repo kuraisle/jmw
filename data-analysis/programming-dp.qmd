@@ -1,0 +1,107 @@
+---
+title: Linkage attacks
+format: html
+execute:
+  echo: false
+description: Exploring Differential privacy interactively
+fig-align: center
+categories:
+  - privacy
+date-format: iso
+date: 2026-12-04
+---
+
+I'm working through the [Programming Differential Privacy](https://programming-dp.com/) book to understand differential privacy better, and thinking about how to communicate ideas around disclosure control.
+The [first chapter](https://programming-dp.com/chapter1/) is about re-identifying people with linkage attacks.
+
+```{ojs}
+adult = FileAttachment("data/adult_with_pii.csv").csv()
+```
+
+The chapter uses a dummy dataset of `{ojs} adult.length` people, then splits this into a de-identified dataset by stripping out names and social security numbers (SSN), and a second table of the Name, SSN, date of birth, and ZIP code.
+
+```{ojs}
+adult_sans_pii = adult.map(({Name, SSN, ...o}) => o)
+adult_pii = adult.map(({Name, SSN, DOB, Zip, ..._}) => Object({Name, SSN, DOB, Zip}))
+```
+
+```{ojs}
+linkage = (DOB, zip, useDob, useZip) => {
+ return adult_sans_pii.filter(
+   (person) => {
+     if (useDob & person.DOB != DOB) { return false }
+     if (useZip & person.Zip != zip) { return false }
+     return true
+   }
+ )
+}
+```
+
+It then shows how easily a couple of the people in the dataset can be identified from one or both of their date of birth or ZIP code.
+I thought it would be fun to show more of this by letting you play with different (synthetic) people's information.
+I've only included 50 options here; adding the full list of names isn't necessary, but you can look at a few examples.
+
+```{ojs}
+viewof piiSelector = Inputs.select(adult_pii.slice(49), {format: (p) => p.Name})
+```
+
+```{ojs}
+viewof linkageVarSelector = Inputs.form(
+ {
+  useDob: Inputs.toggle({label: "Use Date of Birth"}),
+  useZip: Inputs.toggle({label: "Use ZIP code"})
+ }
+)
+```
+
+```{ojs}
+linkedPeople = linkage(piiSelector.DOB, piiSelector.Zip, linkageVarSelector.useDob, linkageVarSelector.useZip)
+```
+
+```{ojs}
+renderExplanation = () => {
+  let str = `${linkedPeople.length}`;
+  if (linkedPeople.length > 1) {
+    str += " people "
+  } else {
+    str += " person "
+  }
+  if (linkageVarSelector.useDob) {
+    str += `with the birth date ${piiSelector.DOB}`
+    if (linkageVarSelector.useZip) {
+      str += ` and the ZIP Code ${piiSelector.Zip}`
+    }
+  } else if (linkageVarSelector.useZip) {
+    str += `with the ZIP Code ${piiSelector.Zip}`
+  }
+  return str
+}
+```
+
+`{ojs} renderExplanation()`
+
+```{ojs}
+Inputs.table(linkedPeople)
+```
+
+In the book, they show that only 2 DOB/Zip code combinations describe more than one person, out of 32,000.
+
+I intend to make a few more interactive examples as I go through the book while I think about making something of my own to help people understand privacy.
+
+## Footnote
+Subsetting columns from the CSV data led me to an interesting bit of javascript.
+You can do destructuring assignment on the left-hand side of an arrow function, which combined with using a spread operator, means you can choose some slots of an object.
+As d3 parses tables into an array of objects, you can do something like this:
+
+```ojs
+adult_sans_pii = adult.map(({Name, SSN, ...o}) => o)
+```
+
+Which means you can destructure each row into `Name`, `SSN`, and `o` for everything else, and then map this over each row to drop `Name` and `SSN`.
+Equally, you can throw away the "everything else" part like this.
+
+```ojs
+adult_pii = adult.map(({Name, SSN, DOB, Zip, ..._}) => Object({Name, SSN, DOB, Zip}))
+```
+
+Neat!
