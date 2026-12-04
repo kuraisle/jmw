@@ -153,8 +153,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <div id="quarto-content" class="quarto-container page-columns page-rows-contents page-layout-article page-navbar">
 <!-- sidebar -->
 <!-- margin-sidebar -->
-    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar zindex-bottom">
-        
+    <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+        <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">On this page</h2>
+   
+  <ul>
+  <li><a href="#footnote" id="toc-footnote" class="nav-link active" data-scroll-target="#footnote">Footnote</a></li>
+  </ul>
+</nav>
     </div>
 <!-- main -->
 <main class="content" id="quarto-document-content">
@@ -301,6 +307,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <p>In the book, they show that only 2 DOB/Zip code combinations describe more than one person, out of 32,000.</p>
 <p>I intend to make a few more interactive examples as I go through the book while I think about making something of my own to help people understand privacy.</p>
+<section id="footnote" class="level2">
+<h2 class="anchored" data-anchor-id="footnote">Footnote</h2>
+<p>Subsetting columns from the CSV data led me to an interesting bit of javascript. You can do destructuring assignment on the left-hand side of an arrow function, which combined with using a spread operator, means you can choose some slots of an object. As d3 parses tables into an array of objects, you can do something like this:</p>
+<pre class="ojs"><code>adult_sans_pii = adult.map(({Name, SSN, ...o}) =&gt; o)</code></pre>
+<p>Which means you can destructure each row into <code>Name</code>, <code>SSN</code>, and <code>o</code> for everything else, and then map this over each row to drop <code>Name</code> and <code>SSN</code>. Equally, you can throw away the “everything else” part like this.</p>
+<pre class="ojs"><code>adult_pii = adult.map(({Name, SSN, DOB, Zip, ..._}) =&gt; Object({Name, SSN, DOB, Zip}))</code></pre>
+<p>Neat!</p>
 
 
 <div class="ojs-auto-generated hidden">
@@ -308,6 +321,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 eyJjb250ZW50cyI6WyAgeyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0IiwiaW5saW5lIjoidHJ1ZSIsInNvdXJjZSI6Imh0bC5odG1sYDxzcGFuPiR7YWR1bHQubGVuZ3RofTwvc3Bhbj5gIiwgImNlbGxOYW1lIjoib2pzLWVsZW1lbnQtaWQtMSJ9LCAgeyJtZXRob2ROYW1lIjoiaW50ZXJwcmV0IiwiaW5saW5lIjoidHJ1ZSIsInNvdXJjZSI6Imh0bC5odG1sYDxzcGFuPiR7cmVuZGVyRXhwbGFuYXRpb24oKX08L3NwYW4+YCIsICJjZWxsTmFtZSI6Im9qcy1lbGVtZW50LWlkLTIifV19
 </script>
 </div>
+</section>
 
 </main> <!-- /main -->
 <script type="ojs-module-contents">

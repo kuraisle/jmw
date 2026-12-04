@@ -87,3 +87,21 @@ Inputs.table(linkedPeople)
 In the book, they show that only 2 DOB/Zip code combinations describe more than one person, out of 32,000.
 
 I intend to make a few more interactive examples as I go through the book while I think about making something of my own to help people understand privacy.
+
+## Footnote
+Subsetting columns from the CSV data led me to an interesting bit of javascript.
+You can do destructuring assignment on the left-hand side of an arrow function, which combined with using a spread operator, means you can choose some slots of an object.
+As d3 parses tables into an array of objects, you can do something like this:
+
+```ojs
+adult_sans_pii = adult.map(({Name, SSN, ...o}) => o)
+```
+
+Which means you can destructure each row into `Name`, `SSN`, and `o` for everything else, and then map this over each row to drop `Name` and `SSN`.
+Equally, you can throw away the "everything else" part like this.
+
+```ojs
+adult_pii = adult.map(({Name, SSN, DOB, Zip, ..._}) => Object({Name, SSN, DOB, Zip}))
+```
+
+Neat!
