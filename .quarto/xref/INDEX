@@ -127,5 +127,11 @@
   },
   "data-analysis/programming-dp.qmd": {
     "programming-dp.html": "27f89c9f"
+  },
+  "data-analysis/linkage_attacks.qmd": {
+    "linkage_attacks.html": "5096cf7e"
+  },
+  "data-analysis/k_anonymity.qmd": {
+    "k_anonymity.html": "13331412"
   }
 }
