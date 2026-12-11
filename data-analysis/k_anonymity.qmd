@@ -1,0 +1,141 @@
+---
+title: k-anonymity
+format: html
+execute:
+  echo: false
+description: Explaining k-anonymity
+fig-align: center
+categories:
+  - privacy
+date-format: iso
+date: 2026-12-09
+---
+
+```{ojs}
+import {interval} from '@mootari/range-slider'
+```
+I'm carrying on working through the [Programming Differential Privacy](https://programming-dp.com/) book to understand differential privacy better, and thinking about how to communicate ideas around disclosure control.
+The [second chapter](https://programming-dp.com/chapter1/) is about k-anonymity.
+
+[k-anonymity](https://dl.acm.org/doi/10.1142/s0218488502001648) is a way of quantifying the risk of re-identification from a dataset.
+From the original paper:
+
+>  A release provides k-anonymity protection if the information for each person contained in the release cannot be distinguished from at least k-1 individuals whose information also appears in the release.
+
+We can interactively explore k-anonymity using the same dataset with name and social security number as used [previously](linkage_attacks.qmd).
+
+```{ojs}
+adult = FileAttachment("data/adult_with_pii.csv").csv()
+just_age_edu = adult.map(({Age, "Education-Num": edu, ..._}) => Object({Age: parseInt(Age), edu: parseInt(edu)}))
+```
+
+This chapter looks at the $k$-anonymity of people in the dataset when using a subset of the fields as "quasi-identifiers".
+In the book, they use the age and educational achievement of people as quasi-identifiers.
+
+```{ojs}
+Inputs.table(adult.slice(10).map(({Age, "Education-Num": edu, Education, ..._}) => Object({Age, "Education-Num": edu, Education})))
+```
+
+The "Education-Num" variable is an encoding of Education which we use as it's a numerical value and thus can be more easily grouped by rounding.
+You can apply different levels of rounding to both variables and the bar charts and heat map will give you an idea of how many people are in the buckets.
+
+The smallest count in any of the buckets is the dataset's $k$-anonymity.
+Try and get it to above 5^[Spoiler: you can't with rounding alone].
+
+```{ojs}
+viewof rounding = Inputs.form(
+  {
+    age: Inputs.range([1,20], {label: "Amount of rounding on age", value: 1, step: 1}),
+    edu: Inputs.range([1, 10], {label: "Amount of rounding on education level", value: 1, step: 1})
+  }
+)
+```
+
+
+```{ojs}
+rounded = just_age_edu
+  .map(
+    ({Age, edu}) => 
+      {
+        let tmp_age = Age < clipping.age[0] ? clipping.age[0] : Age;
+        let tmp_edu = edu < clipping.edu[0] ? clipping.edu[0] : edu;
+        return Object({
+          Age: tmp_age > clipping.age[1] ? clipping.age[1] : tmp_age,
+          edu: tmp_edu > clipping.edu[1] ? clipping.edu[1] : tmp_edu
+          }
+          )
+      }
+    )
+  .map(
+    ({Age, edu}) => 
+      Object({Age: Math.floor(Age/rounding.age) * rounding.age, edu: Math.floor(edu/rounding.edu) * rounding.edu})
+  )
+```
+
+```{ojs}
+age_edu_hist = rounded.reduce(
+  (acc, current) => {
+    const existing = acc.find((el) => (el.Age == current.Age & el.edu == current.edu))
+    if (existing) {
+      existing.count++
+    } else {
+      acc.push({Age: current.Age, edu: current.edu, count: 1})
+    }
+    return acc
+  }, []
+)
+```
+
+```{ojs}
+Inputs.table(age_edu_hist.sort((a, b) => a.count > b.count).slice(0,5))
+```
+
+```{ojs}
+heatmap = Plot.plot({
+  padding: 0,
+  height: 600,
+  width: 900,
+  color: {type: "linear", legend: true},
+  y: {label: "Education-Num"},
+  marks: [
+    Plot.cell(age_edu_hist, {x: "Age", y: "edu", fill: "count", inset: 0.5})
+  ]
+})
+
+edu_bar = Plot.plot({
+  marginBottom: 0,
+  marginTop: 100,
+  height: 400,
+  width: 300,
+  marks: [
+  Plot.barX(rounded, Plot.groupY({x: "count"}, {y: "edu", sort: {y: "y"}}))
+  ]
+})
+
+age_bar = Plot.plot({
+  height: 300,
+  width: 900,
+  marks: [
+  Plot.barY(rounded, Plot.groupX({y: "count"}, {x: "Age"}))
+  ]
+})
+```
+
+```{ojs}
+html`<div style="display: grid; grid-template-columns: 2fr 1fr;">  ${age_bar} <span></span> ${heatmap} ${edu_bar} </div>`
+```
+
+There's a highly educated, older person in the dataset who makes this basically impossible, so now I'll give you the ability to get rid of outliers.
+Adjust the sliders below to clip the values to within the range they show.
+
+In the book they use an age window of 10-60 and an education level greater than 3.
+Have a play around and see how you can balance k-anonymity and useful data.
+
+```{ojs}
+viewof clipping = Inputs.form(
+  {
+    age: interval([0, 100], {label: "Clipping on age", value: [0, 100], step: 1}),
+    edu: interval([0, 16], {label: "Clipping on education level", value: [0, 16], step: 1})
+  }
+)
+```
