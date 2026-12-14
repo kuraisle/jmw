@@ -1,0 +1,71 @@
+---
+title: Sampling from probability distributions
+format: html
+description: Using inversion sampling
+execute:
+  echo: false
+fig-align: center
+date-format: iso
+date: 2026-12-14
+---
+
+Generating samples from a pseudorandom uniform distribution is usually provided in the standard library of a programming language:
+
+```{ojs}
+rand = Array.from({length: 40}, (_, i) => Object({x: i, y: Math.random()}))
+```
+
+```{ojs}
+Plot.plot({
+  marks: [
+    Plot.dot(rand, {x: "x", y: "y"})
+  ]
+  })
+```
+
+What you often want is to sample from some probability distribution though.
+A basic method for doing this is [inversion sampling](https://en.wikipedia.org/wiki/Inverse_transform_sampling), where you sample your random uniform numbers, and take the cumulative distribution function (CDF) for the probability distribution, then calculate the value of the CDF at that point.
+This isn't possible for many common distributions, but you can do it for the negative exponential distribution, $f_x(t) = \lambda e^{-\lambda t)}$.
+
+Here, you can change $\lambda$ and see how values sampled from it are distributed.
+
+```{ojs}
+neg_exp_cdf = (x, lambda) => 1 - Math.exp(-lambda * x)
+```
+
+```{ojs}
+viewof lambda = Inputs.range([0, 0.2], {value: 0.1, label: "Lambda"})
+```
+
+```{ojs}
+rand_neg_exp = Array.from({length: 40}, (_,i) => {
+  const r = Math.random() * 100
+  return Object({x:r, y:neg_exp_cdf(r, lambda)})
+})
+```
+
+```{ojs}
+neg_exp_cdf_plot = Plot.plot({
+  height: 600,
+  width: 800,
+  y: {domain: [0,1]},
+  marks: [
+    Plot.lineY(Array.from({length: 100}, (_, i) => Object({x:i, y: neg_exp_cdf(i, lambda)})), {x: "x", y: "y"}),
+    Plot.dot(rand_neg_exp, {x:"x", y: "y"})
+  ]
+})
+```
+
+```{ojs}
+neg_exp_cdf_hist = Plot.plot({
+  height: 600,
+  width: 400,
+  marks: [
+  Plot.rectX(rand_neg_exp, Plot.binY({x: "count"}, {y: {thresholds: 20, value: "y"}}))
+  ]
+})
+```
+
+```{ojs}
+html`<div style="display: grid; grid-template-columns: 2fr 1fr;">  ${neg_exp_cdf_plot} ${neg_exp_cdf_hist} </div>`
+```

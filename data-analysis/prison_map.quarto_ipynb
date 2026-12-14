@@ -1,0 +1,346 @@
+{
+  "cells": [
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "---\n",
+        "title: \"UK Prisons\"\n",
+        "format:\n",
+        "  html:\n",
+        "    code-fold: true\n",
+        "    code-summary: \"Show the code\"\n",
+        "description: A map of the UK showing prison locations.\n",
+        "image: static_prison_map.png\n",
+        "date-format: iso\n",
+        "categories:\n",
+        "  - data analysis\n",
+        "  - prison map\n",
+        "date: 2024-02-02\n",
+        "execute:\n",
+        "  freeze: true\n",
+        "---"
+      ],
+      "id": "e19550e0"
+    },
+    {
+      "cell_type": "code",
+      "metadata": {},
+      "source": [
+        "#| warning: false\n",
+        "import pandas as pd\n",
+        "import plotly.io as pio\n",
+        "import plotly.express as px\n",
+        "\n",
+        "prison_df = pd.read_csv('data/prison_coordinates.csv')\n",
+        "prison_df.columns = ['Prison Name', 'Capacity', 'Operator', 'Coordinates', 'latitude', 'longitude']\n",
+        "\n",
+        "fig = px.scatter_mapbox(\n",
+        "    prison_df,\n",
+        "    lat = 'latitude',\n",
+        "    lon = 'longitude',\n",
+        "    mapbox_style = 'carto-positron',\n",
+        "    custom_data = ['Prison Name', 'Capacity', 'Operator'],\n",
+        "    size = 'Capacity',\n",
+        "    color = 'Operator',\n",
+        "    width = 800,\n",
+        "    height = 800,\n",
+        "    zoom = 4.6\n",
+        ")\n",
+        "\n",
+        "fig.update_traces(\n",
+        "    hovertemplate = '<b>%{customdata[0]}</b><br>Capacity: %{customdata[1]}<br>Operator: %{customdata[2]}'\n",
+        ")\n",
+        "\n",
+        "fig.update_mapboxes(\n",
+        "    center_lat = 54,\n",
+        "    center_lon= -2.5\n",
+        ")\n",
+        "\n",
+        "fig.show()"
+      ],
+      "id": "c4d72bb9",
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "## What are you doing?\n",
+        "A friend of mine wants an interactive map of prisons for a project. I like to ~~have an excuse to play with libraries I don't know yet~~ help, so I'm going to try and make one.\n",
+        "\n",
+        "My friend is gathering a lot of data manually, but as a starting point, let's see what we can get from Wikipedia.\n",
+        "\n",
+        "## Web Scraping\n",
+        "I've used Beautiful Soup to parse the html from [the Wikipedia list of prisons in the UK](https://en.wikipedia.org/wiki/List_of_prisons_in_the_United_Kingdom). To be a good neighbour, I'm not actually running the code from this each time."
+      ],
+      "id": "66ef72fb"
+    },
+    {
+      "cell_type": "code",
+      "metadata": {},
+      "source": [
+        "#| eval: false\n",
+        "\n",
+        "import requests\n",
+        "from bs4 import BeautifulSoup\n",
+        "import pandas as pd\n",
+        "import re\n",
+        "\n",
+        "url = \"https://en.wikipedia.org/wiki/List_of_prisons_in_the_United_Kingdom\"\n",
+        "response = requests.get(url)\n",
+        "response.raise_for_status()\n",
+        "\n",
+        "soup = BeautifulSoup(response.content, 'html.parser')"
+      ],
+      "id": "72fc97e3",
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "This page has seven tables in. I've extracted each of these as a pandas DataFrame."
+      ],
+      "id": "f17dd448"
+    },
+    {
+      "cell_type": "code",
+      "metadata": {},
+      "source": [
+        "#| eval: false\n",
+        "\n",
+        "tables = soup.find_all('table')\n",
+        "\n",
+        "data_from_tables = []\n",
+        "\n",
+        "for table in tables:\n",
+        "    rows = table.find_all('tr')\n",
+        "\n",
+        "    header = rows[0]\n",
+        "    row_cells = header.find_all('th')\n",
+        "    row_titles = [cell.text.strip() for cell in row_cells]\n",
+        "\n",
+        "    table_data = dict([(title, []) for title in row_titles])\n",
+        "    table_data['url'] = []\n",
+        "    \n",
+        "    for row in rows[1:]:\n",
+        "        cells = row.find_all('td')\n",
+        "\n",
+        "        # Get the URL and Name field\n",
+        "        name_cell = cells[0]\n",
+        "        name_link = name_cell.find('a')\n",
+        "\n",
+        "        if name_link:\n",
+        "            prison_url = name_link['href']\n",
+        "        else:\n",
+        "            prison_url = 'No URL'\n",
+        "\n",
+        "        table_data['url'].append(prison_url)\n",
+        "        for i in range(0, len(row_titles)):  \n",
+        "            if i > len(cells):  # If there's no matching cell in this row\n",
+        "                table_data[row_titles[i]].append('')  # Append empty field\n",
+        "            else:\n",
+        "                table_data[row_titles[i-1]].append(cells[i-1].text.strip())\n",
+        "\n",
+        "    # Store the extracted data\n",
+        "    try:\n",
+        "        data_from_tables.append(pd.DataFrame(table_data))\n",
+        "    except:\n",
+        "        data_from_tables.append(table_data)"
+      ],
+      "id": "bfa77ce5",
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        " As well as taking the text from each cell, I've taken the URL for each prison's page, and used that to extract the co-ordinates for each. There's a little helper in there to parse the degrees, minutes, and seconds into numeric values.\n"
+      ],
+      "id": "c2e4096f"
+    },
+    {
+      "cell_type": "code",
+      "metadata": {},
+      "source": [
+        "#| eval: false\n",
+        "def parse_coordinates(coord_string):\n",
+        "    if '.' in coord_string:\n",
+        "        l_number = int(coord_string.split('°')[0])\n",
+        "    else:\n",
+        "        nums = re.findall(r\"\\d+\", coord_string)\n",
+        "        l_number = 0\n",
+        "        for i, num in enumerate(nums):\n",
+        "            l_number += int(num)/60**i\n",
+        "    if 'W' in coord_string or 'S' in coord_string:\n",
+        "        return -l_number\n",
+        "    else:\n",
+        "        return l_number\n",
+        "\n",
+        "def extract_coordinates(prison_url):\n",
+        "    \"\"\"Extracts latitude and longitude from a prison's Wikipedia page.\"\"\"\n",
+        "\n",
+        "    try:\n",
+        "        prison_response = requests.get(\"https://en.wikipedia.org\" + prison_url)\n",
+        "        prison_response.raise_for_status()\n",
+        "\n",
+        "        prison_soup = BeautifulSoup(prison_response.content, 'html.parser')\n",
+        "\n",
+        "        latitude = prison_soup.find('span', class_ = 'latitude').get_text()\n",
+        "        longitude = prison_soup.find('span', class_ = 'longitude').get_text()\n",
+        "        \n",
+        "        return parse_coordinates(latitude), parse_coordinates(longitude)\n",
+        "\n",
+        "    except Exception as e:\n",
+        "        print(f\"Error getting coordinates for {prison_url}: {e}\") \n",
+        "\n",
+        "    return 'NaN', 'NaN'  # Return NaN if coordinates are not found\n",
+        "\n",
+        "for df in data_from_tables:\n",
+        "    coords_list = []\n",
+        "    for url in df['url']:\n",
+        "        latitude, longitude = extract_coordinates(url)\n",
+        "        coords_list.append((latitude, longitude))\n",
+        "\n",
+        "    df['Coordinates'] = coords_list"
+      ],
+      "id": "0f0bc6ca",
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "I then named these tables as on the Wikipedia page.\n"
+      ],
+      "id": "14c1f5bd"
+    },
+    {
+      "cell_type": "code",
+      "metadata": {},
+      "source": [
+        "#| eval: false\n",
+        "table_names = [\n",
+        "    \"Current England and Wales Prisons\",\n",
+        "    \"Former England and Wales Prisons\",\n",
+        "    \"Current Northern Ireland Prisons\",\n",
+        "    \"Former Northern Ireland Prisons\",\n",
+        "    \"Current Scottish Prisons\",\n",
+        "    \"Former Scottish Prisons\",\n",
+        "    \"Future Prisons\"\n",
+        "]\n",
+        "tables = dict([(table_names[i], data_from_tables[i]) for i in range(7)])"
+      ],
+      "id": "2c525037",
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "## Data cleaning\n",
+        "\n",
+        "I then did some clean-up:\n",
+        "\n",
+        "1. Prisons run by HMP are blank rows in the table of current prisons in England and Wales, so I filled that\n",
+        "2. I had to rename the prisons in Northern Ireland. I didn't bother doing it programmatically because there are only four\n",
+        "3. Northern Ireland prisons are run by the Department of Justice NI, which I filled into\n",
+        "4. I had to manually find the capacities of the Scottish prisons, and use the information in the notes to fill in the operator\n"
+      ],
+      "id": "6dd316ab"
+    },
+    {
+      "cell_type": "code",
+      "metadata": {},
+      "source": [
+        "#| eval: false\n",
+        "\n",
+        "tables['Current England and Wales Prisons']['Operator'].fillna('HMP', inplace = True)\n",
+        "tables['Current Northern Ireland Prisons'].index = ['HMP Maghaberry', 'HMP Magilligan', 'HMP Hydebank Wood', 'Woodlands JJC']\n",
+        "tables['Current Northern Ireland Prisons']['Operator'] = [*['Department of Justice NI']*3 , 'Unknown']\n",
+        "scottish_capacities = [700, 1600, 285, 117, 200, 872, 670, 560, 131, 110, 692, 884, 670, 760, 553]\n",
+        "tables['Current Scottish Prisons']['Operator'] = 'Scottish Prison Service'\n",
+        "tables['Current Scottish Prisons']['Operator'].loc['Addiewell'] = 'Sodexo Justice Services'\n",
+        "tables['Current Scottish Prisons']['Operator'].loc['Kilmarnock'] = 'Serco'\n",
+        "tables['Current Scottish Prisons']['Capacity'] = scottish_capacities"
+      ],
+      "id": "b28d6a5f",
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "Then I concatenated the tables of current prisons\n"
+      ],
+      "id": "fa386033"
+    },
+    {
+      "cell_type": "code",
+      "metadata": {},
+      "source": [
+        "#|eval: false\n",
+        "\n",
+        "combo = pd.concat([\n",
+        "    tables['Current England and Wales Prisons'][['Capacity', 'Operator', 'Coordinates']],\n",
+        "    tables['Current Northern Ireland Prisons'][['Capacity', 'Operator', 'Coordinates']],\n",
+        "    tables['Current Scottish Prisons'][['Capacity', 'Operator', 'Coordinates']]\n",
+        "])"
+      ],
+      "id": "7fd24ba3",
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "The last things to do are to\n",
+        "1. Remove the citations from the `Capacity` and `Operator` columns. This turns them from e.g. `563[17]` to `563`, which lets them be parsed as numbers.\n",
+        "2. Convert the coordinates from one column of both to two columns: latitude and longitude\n"
+      ],
+      "id": "fab0b06d"
+    },
+    {
+      "cell_type": "code",
+      "metadata": {},
+      "source": [
+        "#|eval: false\n",
+        "combo['Capacity'] = combo['Capacity'].apply(lambda x: x if type(x) == int else int(x.split(\"[\")[0]))\n",
+        "combo['Operator'] = combo['Operator'].apply(lambda x: x.split('[')[0] if '[' in x else x)\n",
+        "combo['latitude'] = combo['Coordinates'].apply(lambda x: x.split(',')[0][1:])\n",
+        "combo['longitude'] = combo['Coordinates'].apply(lambda x: x.split(',')[1][:-1])"
+      ],
+      "id": "6d07be73",
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "markdown",
+      "metadata": {},
+      "source": [
+        "There was a bit more manual entry I had to do just to correct some of the co-ordinates that weren't picked up by the script correctly.\n",
+        "\n",
+        "## Plotting\n",
+        "I then used plotly's scatter_mapbox to load a map from mapbox and plot the prison locations, sized by capacity and coloured by operator. Pretty neat, huh?"
+      ],
+      "id": "c5d11a8a"
+    }
+  ],
+  "metadata": {
+    "kernelspec": {
+      "display_name": "Python 3",
+      "language": "python",
+      "name": "python3"
+    }
+  },
+  "nbformat": 4,
+  "nbformat_minor": 5
+}
