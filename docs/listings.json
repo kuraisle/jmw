@@ -2,6 +2,7 @@
   {
     "listing": "/data-analysis/index.html",
     "items": [
+      "/data-analysis/sample-from-probability.html",
       "/data-analysis/k_anonymity.html",
       "/data-analysis/linkage_attacks.html",
       "/data-analysis/deeplearn2025.html",

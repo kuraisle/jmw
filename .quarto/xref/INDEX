@@ -133,5 +133,8 @@
   },
   "data-analysis/k_anonymity.qmd": {
     "k_anonymity.html": "13331412"
+  },
+  "data-analysis/sample-from-probability.qmd": {
+    "sample-from-probability.html": "cd129350"
   }
 }
